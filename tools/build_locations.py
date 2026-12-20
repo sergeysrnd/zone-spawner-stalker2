@@ -43,7 +43,7 @@ NOTES = {
     'laborant_aupova': 'Сюжетный сервис НИИЧАЗ; доступность определяется прохождением.',
 }
 
-def derive(folder, strings, output):
+def derive(folder, strings, output, steam_build):
     data = {name: read(folder / (name + '.cfg.bin')) for name in NAMES}
     catalog = json.loads((ROOT / 'items.json').read_text(encoding='utf8'))
     equipment = {}
@@ -71,7 +71,7 @@ def derive(folder, strings, output):
             row['Technicians'].append(dict(Id=npc_sid, Name=npc_name, Specialization=SPECIAL[npc_sid], Note=NOTES.get(npc_sid, ''), Equipment=sorted(fits, key=lambda e: (e['Category'], e['Name']))))
         result.append(row)
     (output / 'locations.json').write_text(json.dumps(result, ensure_ascii=False, indent=2) + '\n', encoding='utf8')
-    info = dict(steamBuild='25382007', count=len(result), landings=sum(x['Landing'] is not None for x in result), technicianProfiles=sum(len(x['Technicians']) for x in result),
+    info = dict(steamBuild=steam_build, count=len(result), landings=sum(x['Landing'] is not None for x in result), technicianProfiles=sum(len(x['Technicians']) for x in result),
                 source='Local FastTravelLocationPrototypes.PlayerLocation, NPCPrototypes.Upgrades Enabled=true, ItemPrototypes/WeaponGeneralSetupPrototypes.UpgradePrototypeSIDs; names from Russian Game.locres',
                 excludedUpgrades=['FaustPsyResist_Quest_1_1'], caveats='Static capability intersections, including attachment installation; no live quest/blueprint/reputation/NPC checks. Counts are not simultaneously installable branches. Landings not yet individually tested in game.',
                 prototypeSHA256={n: hashlib.sha256((folder / (n + '.cfg.bin')).read_bytes()).hexdigest() for n in NAMES})
@@ -87,18 +87,24 @@ def main():
     args = parser.parse_args()
     info = json.loads((ROOT / 'catalog-info.json').read_text(encoding='utf8'))
     with (args.game_root / 'Stalker2/Binaries/Win64/Stalker2-Win64-Shipping.exe').open('rb') as file: digest = hashlib.file_digest(file, 'sha256').hexdigest()
-    if digest.lower() != info['gameExeSHA256'].lower(): raise SystemExit('Unsupported game build')
+    builds = {info['steamBuild']: info['gameExeSHA256'], **info.get('previousGameBuilds', {})}
+    steam_build = next((build for build, expected in builds.items() if digest.lower() == expected.lower()), None)
+    if steam_build is None: raise SystemExit('Unsupported game build')
     args.output_dir.mkdir(parents=True, exist_ok=True)
     if args.data_dir:
-        derive(args.data_dir, json.loads((args.data_dir / 'ru-strings.json').read_text(encoding='utf8')), args.output_dir)
+        derive(args.data_dir, json.loads((args.data_dir / 'ru-strings.json').read_text(encoding='utf8')), args.output_dir, steam_build)
     else:
         pak = args.game_root / 'Stalker2/Content/Paks/pakchunk0-Windows.pak'
         with tempfile.TemporaryDirectory(prefix='zone-spawner-locations-') as temp:
             folder = pathlib.Path(temp)
             for name in NAMES + ['Game']:
-                source = 'Stalker2/Content/Localization/Game/ru/Game.locres' if name == 'Game' else 'Stalker2/Content/GameLite/GameData/' + name + '.cfg.bin'
+                if name == 'Game':
+                    source = 'Stalker2/Content/Localization/Game/ru/Game.locres'
+                else:
+                    relative = 'WeaponData/' + name if name == 'WeaponGeneralSetupPrototypes' else name
+                    source = 'Stalker2/Content/GameLite/GameData/' + relative + '.cfg.bin'
                 dest = folder / ('Game.locres' if name == 'Game' else name + '.cfg.bin')
                 with dest.open('wb') as f: subprocess.run([str(args.repak.resolve()), 'get', str(pak), source], stdout=f, check=True)
-            derive(folder, read_locres(folder / 'Game.locres'), args.output_dir)
+            derive(folder, read_locres(folder / 'Game.locres'), args.output_dir, steam_build)
 
 if __name__ == '__main__': main()

@@ -1,10 +1,15 @@
 {
-  "steamBuild": "25382007",
-  "gameExeSHA256": "61BC1E030740CEBC30CF1DAD0C86CF65E39E12FF0500225821D684181E08D56B",
+  "steamBuild": "27328483",
+  "gameExeSHA256": "EB9CFCF89490CCBDA067E95D9D0DF43DE572413A84374031D6B9667A66D5447F",
+  "previousGameBuilds": {
+    "25382007": "61BC1E030740CEBC30CF1DAD0C86CF65E39E12FF0500225821D684181E08D56B"
+  },
+  "localizationSHA256": "e8038627d72d8dc7db5f7b6a194620ceb5b860ba94c81ad663b5da97de57c80a",
   "count": 840,
   "source": "Local ItemPrototypes.cfg.bin + Russian Game.locres; category hints from MIT-licensed Rianvy/Stalker2Control",
   "prototypeSHA256": "ce6a384e9b379213159ffa6cbbbd782549edbd478a972c55bd28db386e5077cd",
   "runtimeSpawnValidated": false,
+  "runtimeReview": "On Steam build 27328483 the installed UE4SS build 1028 + fix 1.2 matched the pinned DLLs, signatures and settings. Item submission, an inventory snapshot and quest-marker capture were observed. A 0.4.4 development build started with the game, opened via the hotkey, read a 23-entry inventory snapshot and captured the player position. Exact spawn quantities, all gameplay commands and FPS with the final UI still require live verification.",
   "artifactRaritySource": "Exact Rarity field in local version-2 ItemPrototypes.cfg.bin; Epic displayed as Legendary",
   "artifactCount": 75,
   "artifactRarities": {

@@ -2,7 +2,7 @@
 
 ## Current status
 
-The public 0.4.3-preview contains **unsigned binaries**. Windows 11 Smart App Control can block `ZoneSpawnerLauncher.dll`, preventing the menu from starting with the game. See the [Windows troubleshooting guide](TROUBLESHOOTING.md#windows-blocks-launcher).
+The public 0.4.3-preview and 0.4.4-preview releases contain **unsigned binaries**. Windows 11 Smart App Control can block `ZoneSpawnerLauncher.dll`, preventing the menu from starting with the game. See the [Windows troubleshooting guide](TROUBLESHOOTING.md#windows-blocks-launcher).
 
 SignPath Foundation declined the application submitted on **15 November 2026**. There is currently no signing provider configured for these binaries.
 

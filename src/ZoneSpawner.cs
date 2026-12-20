@@ -37,10 +37,17 @@ namespace ZoneSpawner {
  }
  public static class Domain {
   public static string Fold(string s) { return (s??"").ToLowerInvariant().Replace('ё','е'); }
+  public static string ItemName(Item item){
+   if(item==null)return "";
+   if(!String.IsNullOrWhiteSpace(item.Name))return item.Name.Trim();
+   if(!String.IsNullOrWhiteSpace(item.English))return item.English.Trim();
+   return item.Id??"";
+  }
+  static string SearchFold(string text){return Fold(text).Replace('×','x').Replace('х','x').Replace(',','.');}
   public static bool Matches(Item i,string query) {
-   string caliber=i.Caliber??"";
-   string hay=Fold(i.Id+" "+i.Name+" "+i.English+" "+i.Category+" "+i.Rarity+" "+caliber+" "+caliber.Replace('x','×')+" "+caliber.Replace('x','х')+" "+caliber.Replace('.',',')+" "+String.Join(" ",i.CompatibleIds??new string[0])+" "+String.Join(" ",i.CompatibleNames??new string[0])+" "+String.Join(" ",(i.ArtifactProperties??new ArtifactProperty[0]).Where(p=>p.Visible).Select(p=>p.Name)));
-   return Fold(query).Split(new[]{' ','\t'},StringSplitOptions.RemoveEmptyEntries).All(hay.Contains);
+   if(String.IsNullOrWhiteSpace(query))return true;
+   string hay=SearchFold(i.Id+" "+ItemName(i)+" "+i.English+" "+i.Category+" "+i.Rarity+" "+i.Caliber+" "+i.CaliberId+" "+String.Join(" ",i.CompatibleIds??new string[0])+" "+String.Join(" ",i.CompatibleNames??new string[0])+" "+String.Join(" ",(i.ArtifactProperties??new ArtifactProperty[0]).Where(p=>p.Visible).Select(p=>p.Name)));
+   return SearchFold(query).Split(new[]{' ','\t'},StringSplitOptions.RemoveEmptyEntries).All(hay.Contains);
   }
   public static bool RarityMatches(Item i,string rarity) {return rarity=="Любая редкость" || (i.Category=="Артефакты" && i.Rarity==rarity);}
   public static string ArtifactText(Item i){
@@ -66,8 +73,8 @@ namespace ZoneSpawner {
    else if(field=="Базовая цена")metric=x=>x.Cost;
    IOrderedEnumerable<Item> ordered;
    if(metric!=null){var known=source.OrderBy(x=>!metric(x).HasValue);ordered=descending?known.ThenByDescending(metric):known.ThenBy(metric);}
-   else {Func<Item,string> key=field=="ID"?(Func<Item,string>)(x=>x.Id):field=="Категория"?(Func<Item,string>)(x=>x.Category):field=="Калибр"?(Func<Item,string>)(x=>x.Caliber):(x=>x.Name);var known=source.OrderBy(x=>field=="Калибр"&&String.IsNullOrEmpty(x.Caliber));ordered=descending?known.ThenByDescending(key,names):known.ThenBy(key,names);}
-   return ordered.ThenBy(x=>x.Name,names).ThenBy(x=>x.Id,StringComparer.Ordinal).ToList();
+   else {Func<Item,string> key=field=="ID"?(Func<Item,string>)(x=>x.Id):field=="Категория"?(Func<Item,string>)(x=>x.Category):field=="Калибр"?(Func<Item,string>)(x=>x.Caliber):ItemName;var known=source.OrderBy(x=>field=="Калибр"&&String.IsNullOrEmpty(x.Caliber));ordered=descending?known.ThenByDescending(key,names):known.ThenBy(key,names);}
+   return ordered.ThenBy(ItemName,names).ThenBy(x=>x.Id,StringComparer.Ordinal).ToList();
   }
   public static string Command(string id,int count) {
    if (!Regex.IsMatch(id??"", @"\A[A-Za-z0-9_]{1,160}\z")) throw new ArgumentException("Неверный ID предмета");
@@ -110,7 +117,9 @@ namespace ZoneSpawner {
    var scope=all.Single(x=>x.Id=="RU_X4Scope_1");
    if(scope.CompatibleIds==null || !scope.CompatibleIds.Contains("GunAK74_ST") || !Matches(scope,"GunAK74_ST"))throw new Exception("Compatibility lookup");
    var ak=all.Single(x=>x.Id=="GunAK74_ST");var rat=all.Single(x=>x.Id=="Gun_RatKiller_SMG");var zubr=all.Single(x=>x.Id=="GunZubr_PP");
-   if(ak.Caliber!="5.45x39" || rat.Caliber!="9x18" || zubr.Caliber!="9x19" || !Matches(ak,"5.45×39"))throw new Exception("Weapon caliber or unique variant");
+   if(ak.Caliber!="5.45x39" || rat.Caliber!="9x18" || zubr.Caliber!="9x19" || !Matches(ak,"5.45×39") || !Matches(ak,"5,45х39"))throw new Exception("Weapon caliber or unique variant");
+   var missingName=new Item{Id="ServiceItem_1",Name=" ",English=""};
+   if(ItemName(missingName)!=missingName.Id || !Matches(missingName,"ServiceItem_1"))throw new Exception("Blank localized name has no usable fallback");
    var ammo=all.Single(x=>x.Id=="A918D");if(!ammo.CompatibleIds.Contains(rat.Id)||ammo.CompatibleIds.Contains(zubr.Id)||!Matches(ammo,"Крысобой"))throw new Exception("Ammo compatibility ignores unique caliber");
    var default308=all.Single(x=>x.Id=="A762NATOD");var ap308=all.Single(x=>x.Id=="A762NATOA");
    if(default308.CompatibleIds.Contains("GunM701_SP")||!ap308.CompatibleIds.Contains("GunM701_SP"))throw new Exception("Ammo type compatibility ignored");
@@ -129,23 +138,23 @@ namespace ZoneSpawner {
   }
  }
  public sealed partial class SpawnForm:Form {
-  static readonly Color Bg=Color.FromArgb(19,23,23), PanelColor=Color.FromArgb(28,34,33), TextColor=Color.FromArgb(230,235,224), Accent=Color.FromArgb(187,213,115);
+  static readonly Color Bg=MenuTheme.Background,PanelColor=MenuTheme.Surface,TextColor=MenuTheme.Ink,Accent=MenuTheme.Accent;
   readonly string root,bridge; readonly List<Item> catalog; readonly HashSet<string> favorites=new HashSet<string>();
   readonly TextBox search=new TextBox(),preview=new TextBox(); readonly ListBox categories=new ListBox();
   readonly ComboBox rarity=new ComboBox();
   readonly FlowLayoutPanel artifactFilters=new FlowLayoutPanel();readonly Label categoryTitle=new Label();
-  readonly ComboBox sorting=new ComboBox();readonly Button sortDirection=new Button();bool descending=false;
+  readonly ComboBox sorting=new ComboBox();readonly Button sortDirection=new MenuButton();readonly CheckBox showItemIds=new CheckBox();bool descending=false;
   string categoryKey="Все предметы";readonly Dictionary<string,string> categorySort=new Dictionary<string,string>();readonly Dictionary<string,bool> categoryDescending=new Dictionary<string,bool>();
   readonly TextBox compatibility=new TextBox();
   readonly RichTextBox artifactProperties=new RichTextBox(),fullDescription=new RichTextBox();
-  readonly TabControl detailTabs=new TabControl();readonly TabPage propertyTab=new TabPage("Свойства"),descriptionTab=new TabPage("Описание");
-  readonly TableLayoutPanel layout,bottom;string detailItemId="";
+  readonly TabControl detailTabs=new MenuTabs();readonly TabPage propertyTab=new TabPage("Свойства"),descriptionTab=new TabPage("Описание");
+  readonly TableLayoutPanel layout=new TableLayoutPanel();string detailItemId="";
   readonly NotifyIcon tray=new NotifyIcon();bool exitRequested=false;
   readonly bool testMode;bool suppressInitialShow;
-  readonly DataGridView grid=new DataGridView(); readonly NumericUpDown quantity=new NumericUpDown();
+  readonly DataGridView grid=new BufferedGrid(); readonly NumericUpDown quantity=new NumericUpDown();
   readonly Label status=new Label(),countLabel=new Label(),nameLabel=new Label(),requestLabel=new Label();
-  readonly Button spawn=new Button(),favorite=new Button(); readonly CheckBox advanced=new CheckBox();
-  readonly System.Windows.Forms.Timer timer=new System.Windows.Forms.Timer(); string token="",pending="";long sentAt=0,lastProbe=0; bool ready=false,building=true,hotkey=false; List<Item> visible=new List<Item>();
+  readonly Button spawn=new MenuButton(),favorite=new MenuButton(); readonly CheckBox advanced=new CheckBox();
+  readonly System.Windows.Forms.Timer timer=new System.Windows.Forms.Timer(); string token="",pending="";long sentAt=0,lastProbe=0; bool ready=false,building=true,hotkey=false,lastKnownReady=false; List<Item> visible=new List<Item>();
   GameLifetime gameLifetime;volatile bool gameEnded=false;
   [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr hwnd,int id,uint modifiers,uint key);
   [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr hwnd,int id);
@@ -155,122 +164,167 @@ namespace ZoneSpawner {
    root=folder;bridge=Path.Combine(root,"bridge");Directory.CreateDirectory(bridge);
    catalog=new JavaScriptSerializer().Deserialize<List<Item>>(File.ReadAllText(Path.Combine(root,"items.json"),Encoding.UTF8));
    var favPath=Path.Combine(root,"favorites.txt");if(File.Exists(favPath))foreach(var id in File.ReadAllLines(favPath))favorites.Add(id);
-   Text="Zone Spawner — S.T.A.L.K.E.R. 2"; BackColor=Bg;ForeColor=TextColor;Font=new Font("Segoe UI",10);
-   MinimumSize=new Size(1100,780);ClientSize=new Size(1360,860);StartPosition=FormStartPosition.CenterScreen;TopMost=true;KeyPreview=true;
-   AutoScaleMode=AutoScaleMode.Dpi;
-   layout=new TableLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(24),ColumnCount=2,RowCount=6};
-   layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,195));layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-   layout.RowStyles.Add(new RowStyle(SizeType.Absolute,77));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,58));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,38));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,38));layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,252));Controls.Add(layout);
-   var header=new Panel{Dock=DockStyle.Fill};layout.Controls.Add(header,0,0);layout.SetColumnSpan(header,2);
-   var title=new Label{Text="ZONE SPAWNER",Font=new Font("Segoe UI",23,FontStyle.Bold),AutoSize=true,Location=new Point(0,0),ForeColor=Accent};header.Controls.Add(title);
-   var subtitle=new Label{Text="S.T.A.L.K.E.R. 2  /  каталог твоей Steam-сборки",AutoSize=true,Location=new Point(2,47),ForeColor=Color.Silver};header.Controls.Add(subtitle);
-   status.AutoSize=false;status.TextAlign=ContentAlignment.MiddleRight;status.Size=new Size(410,58);status.Anchor=AnchorStyles.Top|AnchorStyles.Right;status.Location=new Point(header.Width-410,0);header.Controls.Add(status);
-   header.Resize+=(s,e)=>status.Left=header.Width-status.Width;
-   var catTitle=new Label{Text="КАТЕГОРИИ",Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft,ForeColor=Color.Silver};layout.Controls.Add(catTitle,0,1);
-   var searchPanel=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=3,RowCount=1,Padding=new Padding(0,7,0,9)};
-   searchPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,65));searchPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));searchPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,42));
-   search.BorderStyle=BorderStyle.FixedSingle;search.BackColor=PanelColor;search.ForeColor=TextColor;search.Font=new Font("Segoe UI",13);search.Dock=DockStyle.Fill;search.AccessibleName="Поиск предметов";
-   searchPanel.Controls.Add(new Label{Text="Поиск",Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft},0,0);searchPanel.Controls.Add(search,1,0);
-   rarity.DropDownStyle=ComboBoxStyle.DropDownList;rarity.BackColor=PanelColor;rarity.ForeColor=TextColor;rarity.Dock=DockStyle.Fill;rarity.AccessibleName="Редкость артефактов";
-   rarity.Items.AddRange(new object[]{"Любая редкость","Обычный","Необычный","Редкий","Легендарный"});rarity.SelectedIndex=0;
-   var clear=Button("×");clear.Dock=DockStyle.Fill;clear.Click+=(s,e)=>{search.Clear();search.Focus();};searchPanel.Controls.Add(clear,2,0);layout.Controls.Add(searchPanel,1,1);
-   categories.Dock=DockStyle.Fill;categories.BackColor=PanelColor;categories.ForeColor=TextColor;categories.BorderStyle=BorderStyle.None;categories.ItemHeight=30;categories.IntegralHeight=false;
-   categories.Items.Add("Все предметы");categories.Items.Add("★ Избранное");foreach(var c in catalog.Select(x=>x.Category).Distinct().OrderBy(x=>x))categories.Items.Add(c);
-   categories.SelectedIndex=0;layout.Controls.Add(categories,0,2);layout.SetRowSpan(categories,3);
-   var categoryContext=new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=false,AccessibleName="Параметры выбранной категории"};
-   categoryTitle.Text="Все предметы";categoryTitle.AutoSize=true;categoryTitle.Font=new Font("Segoe UI",11,FontStyle.Bold);categoryTitle.ForeColor=Accent;categoryTitle.Padding=new Padding(0,4,18,0);categoryContext.Controls.Add(categoryTitle);
-   artifactFilters.AutoSize=true;artifactFilters.WrapContents=false;artifactFilters.Visible=false;artifactFilters.AccessibleName="Фильтры артефактов";
-   artifactFilters.Controls.Add(new Label{Text="Редкость",AutoSize=true,Padding=new Padding(0,5,8,0)});rarity.Dock=DockStyle.None;rarity.Width=195;artifactFilters.Controls.Add(rarity);categoryContext.Controls.Add(artifactFilters);layout.Controls.Add(categoryContext,1,2);
-   var sortPanel=new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=false};
-   sortPanel.Controls.Add(new Label{Text="Сортировка",AutoSize=true,Padding=new Padding(0,4,8,0)});
-   sorting.DropDownStyle=ComboBoxStyle.DropDownList;sorting.Width=190;sorting.AccessibleName="Сортировать по";sorting.Items.AddRange(new object[]{"Название","Категория","ID","Вес","Базовая цена"});sorting.SelectedIndex=0;sortPanel.Controls.Add(sorting);
-   sortDirection.Text="↑ По возрастанию";Style(sortDirection);sortDirection.Width=170;sortDirection.Height=28;sortPanel.Controls.Add(sortDirection);
-   sortPanel.Controls.Add(new Label{Text="или нажми заголовок столбца",AutoSize=true,ForeColor=Color.Silver,Padding=new Padding(12,4,0,0)});layout.Controls.Add(sortPanel,1,3);
-   grid.Dock=DockStyle.Fill;grid.BackgroundColor=PanelColor;grid.BorderStyle=BorderStyle.None;grid.AllowUserToAddRows=false;grid.AllowUserToDeleteRows=false;grid.AllowUserToResizeRows=false;grid.ReadOnly=true;grid.MultiSelect=false;grid.RowHeadersVisible=false;grid.SelectionMode=DataGridViewSelectionMode.FullRowSelect;grid.AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill;grid.GridColor=Color.FromArgb(40,48,44);grid.EnableHeadersVisualStyles=false;grid.RowTemplate.Height=34;
-   grid.DefaultCellStyle.BackColor=PanelColor;grid.DefaultCellStyle.ForeColor=TextColor;grid.DefaultCellStyle.SelectionBackColor=Color.FromArgb(67,81,53);grid.DefaultCellStyle.SelectionForeColor=Color.White;grid.DefaultCellStyle.Padding=new Padding(6,0,6,0);
-   grid.ColumnHeadersDefaultCellStyle.BackColor=Color.FromArgb(36,43,39);grid.ColumnHeadersDefaultCellStyle.ForeColor=Accent;grid.ColumnHeadersHeight=34;
-   grid.Columns.Add("fav","★");grid.Columns[0].FillWeight=4;grid.Columns.Add("name","Предмет");grid.Columns[1].FillWeight=25;grid.Columns.Add("rarity","Редкость");grid.Columns[2].FillWeight=16;grid.Columns.Add("id","ID");grid.Columns[3].FillWeight=29;grid.Columns.Add("weight","Вес, кг");grid.Columns[4].FillWeight=10;grid.Columns.Add("cost","Базовая цена");grid.Columns[5].FillWeight=16;grid.Columns[5].HeaderCell.ToolTipText="Цена предмета до коэффициентов торговца";grid.Columns.Add("compatibility","Совместимое оружие");grid.Columns[6].FillWeight=35;foreach(DataGridViewColumn col in grid.Columns)col.SortMode=DataGridViewColumnSortMode.Programmatic;
-   grid.Columns[0].SortMode=DataGridViewColumnSortMode.NotSortable;
-   grid.Columns[2].Visible=false;grid.Columns[6].Visible=false;grid.Columns[6].SortMode=DataGridViewColumnSortMode.NotSortable;
-   grid.Columns.Add("caliber","Калибр");grid.Columns[7].FillWeight=16;grid.Columns[7].DisplayIndex=2;grid.Columns[7].Visible=false;grid.Columns[7].SortMode=DataGridViewColumnSortMode.Programmatic;grid.Columns[7].HeaderCell.ToolTipText="Калибр базового прототипа; переоборудование у техника может его изменить";
-   layout.Controls.Add(grid,1,4);
-   var leftBottom=new Panel{Dock=DockStyle.Fill};layout.Controls.Add(leftBottom,0,5);
-   countLabel.SetBounds(0,15,190,42);leftBottom.Controls.Add(countLabel);advanced.Text="Квестовые, чертежи\nи служебные";advanced.SetBounds(0,68,190,48);leftBottom.Controls.Add(advanced);
-   var keys=new Label{Text="Ctrl + Alt + S — меню\nCtrl + F — поиск\nEsc — скрыть окно",ForeColor=Color.Silver,Location=new Point(0,128),AutoSize=true};leftBottom.Controls.Add(keys);
-   bottom=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=3,RowCount=6,Padding=new Padding(0,12,0,0)};
-   bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,130));bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,220));
-   foreach(int height in new[]{28,38,50,43,35,35})bottom.RowStyles.Add(new RowStyle(SizeType.Absolute,height));layout.Controls.Add(bottom,1,5);
-   nameLabel.Dock=DockStyle.Fill;nameLabel.Font=new Font("Segoe UI",12,FontStyle.Bold);bottom.Controls.Add(nameLabel,0,0);bottom.SetColumnSpan(nameLabel,2);
-   favorite.Text="☆ В избранное";Style(favorite);favorite.Dock=DockStyle.Fill;bottom.Controls.Add(favorite,2,0);
-   detailTabs.Dock=DockStyle.Fill;detailTabs.AccessibleName="Карточка предмета";detailTabs.DrawMode=TabDrawMode.OwnerDrawFixed;
-   detailTabs.DrawItem+=(s,e)=>{using(var brush=new SolidBrush(PanelColor))e.Graphics.FillRectangle(brush,e.Bounds);TextRenderer.DrawText(e.Graphics,detailTabs.TabPages[e.Index].Text,Font,e.Bounds,e.Index==detailTabs.SelectedIndex?Accent:TextColor,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);};
-   propertyTab.BackColor=PanelColor;descriptionTab.BackColor=PanelColor;
-   foreach(var box in new[]{artifactProperties,fullDescription}){box.ReadOnly=true;box.Dock=DockStyle.Fill;box.BorderStyle=BorderStyle.None;box.BackColor=PanelColor;box.ForeColor=TextColor;box.Font=Font;box.ScrollBars=RichTextBoxScrollBars.Vertical;box.DetectUrls=false;}
-   artifactProperties.AccessibleName="Свойства артефакта";fullDescription.AccessibleName="Полное описание предмета";
-   propertyTab.Controls.Add(artifactProperties);descriptionTab.Controls.Add(fullDescription);
-   compatibility.ReadOnly=true;compatibility.Multiline=true;compatibility.ScrollBars=ScrollBars.Vertical;compatibility.Dock=DockStyle.Fill;compatibility.BorderStyle=BorderStyle.None;compatibility.BackColor=PanelColor;compatibility.ForeColor=Accent;compatibility.AccessibleName="Совместимость предмета";propertyTab.Controls.Add(compatibility);
-   detailTabs.TabPages.Add(descriptionTab);bottom.Controls.Add(detailTabs,0,1);bottom.SetColumnSpan(detailTabs,3);bottom.SetRowSpan(detailTabs,2);
-   var quantityPanel=new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=false};quantityPanel.Controls.Add(new Label{Text="Количество",AutoSize=true,Padding=new Padding(0,7,12,0)});
-   quantity.Minimum=1;quantity.Maximum=999;quantity.Value=1;quantity.Width=95;quantity.BackColor=PanelColor;quantity.ForeColor=TextColor;quantity.AccessibleName="Количество предметов";quantityPanel.Controls.Add(quantity);bottom.Controls.Add(quantityPanel,0,3);
-   var copy=Button("Копировать");copy.Dock=DockStyle.Fill;copy.Click+=(s,e)=>{if(Selected!=null){try{Clipboard.SetText(Domain.Command(Selected.Id,(int)quantity.Value));requestLabel.Text="Команда скопирована";}catch(ExternalException){requestLabel.Text="Буфер обмена занят. Попробуй скопировать ещё раз.";}}};bottom.Controls.Add(copy,1,3);
-   spawn.Text="Выдать в инвентарь";Style(spawn);spawn.BackColor=Accent;spawn.ForeColor=Bg;spawn.Dock=DockStyle.Fill;spawn.AccessibleName="Выдать в инвентарь";bottom.Controls.Add(spawn,2,3);
-   preview.ReadOnly=true;preview.Dock=DockStyle.Fill;preview.BackColor=Bg;preview.ForeColor=Color.Silver;preview.BorderStyle=BorderStyle.None;preview.Font=new Font("Consolas",10);bottom.Controls.Add(preview,0,4);bottom.SetColumnSpan(preview,3);
-   requestLabel.Dock=DockStyle.Fill;requestLabel.AutoEllipsis=true;requestLabel.ForeColor=Accent;requestLabel.Text="Загрузи сохранение в игре, затем выбери предмет.";bottom.Controls.Add(requestLabel,0,5);bottom.SetColumnSpan(requestLabel,3);
-   search.TextChanged+=(s,e)=>Filter();categories.SelectedIndexChanged+=(s,e)=>ChangeCategory();rarity.SelectedIndexChanged+=(s,e)=>Filter();advanced.CheckedChanged+=(s,e)=>Filter();grid.SelectionChanged+=(s,e)=>Details();quantity.ValueChanged+=(s,e)=>Details();favorite.Click+=(s,e)=>ToggleFavorite();spawn.Click+=(s,e)=>SendRequest();
-   sorting.SelectedIndexChanged+=(s,e)=>Filter();sortDirection.Click+=(s,e)=>{descending=!descending;sortDirection.Text=descending?"↓ По убыванию":"↑ По возрастанию";Filter();};
-   grid.ColumnHeaderMouseClick+=(s,e)=>{string[] fields={"","Название","Редкость","ID","Вес","Базовая цена","","Калибр"};if(e.ColumnIndex<1 || e.ColumnIndex>=fields.Length || !Domain.SortFields(categoryKey).Contains(fields[e.ColumnIndex]))return;string field=fields[e.ColumnIndex];if(sorting.SelectedItem as string==field){descending=!descending;sortDirection.Text=descending?"↓ По убыванию":"↑ По возрастанию";Filter();}else sorting.SelectedItem=field;};
+   Text="Zone Spawner — S.T.A.L.K.E.R. 2";BackColor=Bg;ForeColor=TextColor;Font=new Font("Segoe UI",10);
+   AutoScaleMode=AutoScaleMode.Dpi;StartPosition=FormStartPosition.CenterScreen;TopMost=true;KeyPreview=true;
+   var workArea=Screen.PrimaryScreen.WorkingArea;
+   MinimumSize=new Size(Math.Min(1060,workArea.Width),Math.Min(660,workArea.Height));
+   ClientSize=new Size(Math.Min(1450,Math.Max(1040,workArea.Width-60)),Math.Min(830,Math.Max(600,workArea.Height-70)));
+   BuildCatalogLayout();
+   search.TextChanged+=(s,e)=>Filter();categories.SelectedIndexChanged+=(s,e)=>ChangeCategory();
+   rarity.SelectedIndexChanged+=(s,e)=>Filter();
+   advanced.CheckedChanged+=(s,e)=>{RefreshCategoryCounts();Filter();};
+   showItemIds.CheckedChanged+=(s,e)=>UpdateTechnicalDetails();
+   grid.SelectionChanged+=(s,e)=>Details();quantity.ValueChanged+=(s,e)=>Details();
+   favorite.Click+=(s,e)=>ToggleFavorite();spawn.Click+=(s,e)=>SendRequest();
+   grid.CellClick+=(s,e)=>{if(e.RowIndex>=0&&e.ColumnIndex==0){grid.CurrentCell=grid.Rows[e.RowIndex].Cells[1];ToggleFavorite();}};
+   sorting.SelectedIndexChanged+=(s,e)=>Filter();sortDirection.Click+=(s,e)=>{descending=!descending;UpdateSortDirection();Filter();};
+   grid.ColumnHeaderMouseClick+=(s,e)=>{
+    if(e.ColumnIndex<1||e.ColumnIndex>=CatalogSortFields.Length)return;
+    string field=CatalogSortFields[e.ColumnIndex];if(!Domain.SortFields(categoryKey).Contains(field))return;
+    if(sorting.SelectedItem as string==field){descending=!descending;UpdateSortDirection();Filter();}else sorting.SelectedItem=field;
+   };
    InitializeFeatures();
-   KeyDown+=(s,e)=>{if(e.Control&&e.KeyCode==Keys.F){FeatureSearch().Focus();e.SuppressKeyPress=true;}else if(e.KeyCode==Keys.Escape){Hide();e.SuppressKeyPress=true;}};
+   KeyDown+=(s,e)=>{if(e.Control&&e.KeyCode==Keys.F){FocusActiveSearch();e.SuppressKeyPress=true;}else if(e.KeyCode==Keys.Escape){Hide();e.SuppressKeyPress=true;}};
    timer.Interval=500;timer.Tick+=(s,e)=>Pulse();if(!selfTest)timer.Start();rarity.Enabled=false;building=false;Filter();Pulse();
-   Shown+=(s,e)=>{Probe(true);Pulse();if(!hotkey && !testMode)requestLabel.Text="Ctrl+Alt+S занят другим приложением. Окно доступно через панель задач.";};
+   Shown+=(s,e)=>{if(mainTabs.SelectedTab==teleportPage)ApplyTeleportTarget();Probe(true);Pulse();if(!hotkey && !testMode)requestLabel.Text="Ctrl+Alt+S занят другим приложением. Окно доступно через панель задач.";};
    tray.Icon=SystemIcons.Application;tray.Text="Zone Spawner — Ctrl + Alt + S";tray.Visible=!selfTest;var trayMenu=new ContextMenuStrip();trayMenu.Items.Add("Открыть меню",null,(s,e)=>OpenMenu());trayMenu.Items.Add("Завершить",null,(s,e)=>{exitRequested=true;Close();});tray.ContextMenuStrip=trayMenu;tray.DoubleClick+=(s,e)=>OpenMenu();
    FormClosing+=(s,e)=>{if(!exitRequested && e.CloseReason==CloseReason.UserClosing){e.Cancel=true;Hide();}};
    FormClosed+=(s,e)=>{timer.Stop();tray.Visible=false;tray.Dispose();if(gameLifetime!=null)gameLifetime.Dispose();};
   }
-  static Button Button(string text) {var b=new Button{Text=text};Style(b);return b;}
-  static void Style(Button b) {b.FlatStyle=FlatStyle.Flat;b.FlatAppearance.BorderSize=0;b.BackColor=Color.FromArgb(49,59,46);b.ForeColor=TextColor;b.Cursor=Cursors.Hand;}
-  void ChangeCategory(){if(building)return;categorySort[categoryKey]=sorting.SelectedItem as string;categoryDescending[categoryKey]=descending;building=true;categoryKey=categories.SelectedItem as string;categoryTitle.Text=categoryKey;bool artifacts=categoryKey=="Артефакты";artifactFilters.Visible=artifacts;rarity.Enabled=artifacts;if(!artifacts)rarity.SelectedIndex=0;sorting.Items.Clear();sorting.Items.AddRange(Domain.SortFields(categoryKey));string saved;sorting.SelectedItem=categorySort.TryGetValue(categoryKey,out saved)&&sorting.Items.Contains(saved)?saved:"Название";bool savedDirection;descending=categoryDescending.TryGetValue(categoryKey,out savedDirection)&&savedDirection;sortDirection.Text=descending?"↓ По убыванию":"↑ По возрастанию";grid.Columns[2].Visible=artifacts;grid.Columns[6].Visible=categoryKey=="Обвесы"||categoryKey=="Патроны";grid.Columns[7].Visible=categoryKey=="Оружие"||categoryKey=="Патроны";float[] widths={4,32,16,32,11,18,42,16};for(int n=0;n<widths.Length;n++)grid.Columns[n].FillWeight=widths[n];building=false;Filter();}
-  void Filter() {
-   if(building)return;string selectedId=Selected==null?null:Selected.Id;string c=categories.SelectedItem as string;
-   visible=Domain.FilterCatalog(catalog,c,search.Text,rarity.SelectedItem as string,sorting.SelectedItem as string,descending,advanced.Checked,favorites);
-   grid.SuspendLayout();grid.Rows.Clear();foreach(var i in visible){string compatible=String.Join(", ",i.CompatibleNames??new string[0]);int index=grid.Rows.Add(favorites.Contains(i.Id)?"★":"",i.Name,i.Rarity,i.Id,i.Weight.HasValue?i.Weight.Value.ToString("0.###",CultureInfo.GetCultureInfo("ru-RU")):"—",i.Cost.HasValue?i.Cost.Value.ToString("N0",CultureInfo.GetCultureInfo("ru-RU")):"—",i.Category=="Патроны"&&compatible==""?"Не указано":compatible,String.IsNullOrEmpty(i.Caliber)?"—":i.Caliber);grid.Rows[index].Tag=i;grid.Rows[index].Cells[2].Style.ForeColor=RarityColor(i.Rarity);grid.Rows[index].Cells[3].ToolTipText=i.Id;grid.Rows[index].Cells[6].ToolTipText=CompatibilityText(i);grid.Rows[index].Cells[7].ToolTipText=String.IsNullOrEmpty(i.Caliber)?"Калибр не указан для этого предмета.":"Базовый калибр: "+i.Caliber+". Переоборудование у техника может изменить калибр оружия.";}
-   string[] sortFields={"","Название","Редкость","ID","Вес","Базовая цена","","Калибр"};for(int n=1;n<sortFields.Length;n++)grid.Columns[n].HeaderCell.SortGlyphDirection=sortFields[n]==sorting.SelectedItem as string?(descending?SortOrder.Descending:SortOrder.Ascending):SortOrder.None;
-   if(grid.Rows.Count>0){var row=grid.Rows.Cast<DataGridViewRow>().FirstOrDefault(x=>((Item)x.Tag).Id==selectedId)??grid.Rows[0];grid.CurrentCell=row.Cells[1];}
-   grid.ResumeLayout();countLabel.Text="Найдено: "+visible.Count+"\nВсего в каталоге: "+catalog.Count;Details();
+  static Button Button(string text){var button=new MenuButton{Text=text};Style(button);return button;}
+  static void Style(Button button){MenuTheme.StyleButton(button);}
+  void ChangeCategory(){
+   if(building)return;
+   categorySort[categoryKey]=sorting.SelectedItem as string;categoryDescending[categoryKey]=descending;
+   building=true;
+   try{
+    categoryKey=categories.SelectedItem as string??"Все предметы";categoryTitle.Text=categoryKey;
+    bool artifacts=categoryKey=="Артефакты";
+    artifactContext.Visible=artifactFilters.Visible=rarity.Enabled=artifacts;
+    catalogCenter.RowStyles[3].Height=artifacts?37:0;
+    sorting.Items.Clear();sorting.Items.AddRange(Domain.SortFields(categoryKey));
+    string saved;sorting.SelectedItem=categorySort.TryGetValue(categoryKey,out saved)&&sorting.Items.Contains(saved)?saved:"Название";
+    bool savedDirection;descending=categoryDescending.TryGetValue(categoryKey,out savedDirection)&&savedDirection;UpdateSortDirection();
+    grid.Columns["rarity"].Visible=artifacts;
+    grid.Columns["compatibility"].Visible=categoryKey=="Обвесы"||categoryKey=="Патроны";
+    grid.Columns["caliber"].Visible=categoryKey=="Оружие"||categoryKey=="Патроны";
+    grid.Columns["category"].Visible=categoryKey=="Все предметы"||categoryKey=="★ Избранное";
+   }finally{building=false;}
+   Filter();
   }
-  static Color RarityColor(string rarity){switch(rarity){case "Необычный":return Color.FromArgb(144,207,133);case "Редкий":return Color.FromArgb(130,185,244);case "Легендарный":return Color.FromArgb(238,194,97);default:return TextColor;}}
-  static string CompatibilityText(Item i){if(i==null)return "";if(i.CompatibleIds==null || i.CompatibleIds.Length==0)return i.Category=="Обвесы"||i.Category=="Патроны"?"Совместимость не указана в конфигурации игры.":"";string title=i.Category=="Патроны"?"Калибр: "+i.Caliber+"\r\nСовместимое оружие и гранатомёты:\r\n":"Совместимо: ";return title+String.Join(i.Category=="Патроны"?"\r\n":"; ",i.CompatibleIds.Select((id,n)=>(i.CompatibleNames!=null&&n<i.CompatibleNames.Length?i.CompatibleNames[n]:id)+" ["+id+"]"))+(i.Category=="Обвесы"?"\r\nДля установки может требоваться крепление или улучшение у техника.":i.Category=="Патроны"?"\r\nБазовая конфигурация. После смены калибра у техника совместимость может измениться.":"");}
+  void Filter() {
+   if(building)return;
+   string selectedId=Selected==null?null:Selected.Id;
+   visible=Domain.FilterCatalog(catalog,categoryKey,search.Text,rarity.SelectedItem as string,sorting.SelectedItem as string,descending,advanced.Checked,favorites);
+   building=true;grid.SuspendLayout();
+   try{
+    grid.Rows.Clear();
+    foreach(var item in visible){
+     string compatible=String.Join(", ",item.CompatibleNames??new string[0]);
+     if((item.Category=="Патроны"||item.Category=="Обвесы")&&compatible=="")compatible="Не указано";
+     int index=grid.Rows.Add(favorites.Contains(item.Id)?"★":"",Domain.ItemName(item),item.Rarity,item.Id,
+      item.Weight.HasValue?item.Weight.Value.ToString("0.###",Russian):"—",item.Cost.HasValue?item.Cost.Value.ToString("N0",Russian):"—",
+      compatible,String.IsNullOrEmpty(item.Caliber)?"—":item.Caliber,item.Category);
+     var row=grid.Rows[index];row.Tag=item;
+     row.Cells[0].ToolTipText=favorites.Contains(item.Id)?"Убрать из избранного":"Добавить в избранное";
+     row.Cells[1].ToolTipText=Domain.ItemName(item)+" · "+item.Id;
+     row.Cells[2].Style.ForeColor=row.Cells[2].Style.SelectionForeColor=RarityColor(item.Rarity);
+     row.Cells[3].ToolTipText=item.Id;row.Cells[6].ToolTipText=CompatibilityText(item);
+     row.Cells[7].ToolTipText=String.IsNullOrEmpty(item.Caliber)?"Калибр не указан для этого предмета.":"Базовый калибр "+item.Caliber+". Переоборудование у техника может его изменить.";
+    }
+    for(int n=1;n<CatalogSortFields.Length;n++)grid.Columns[n].HeaderCell.SortGlyphDirection=CatalogSortFields[n]==sorting.SelectedItem as string?(descending?SortOrder.Descending:SortOrder.Ascending):SortOrder.None;
+    if(grid.Rows.Count>0){var row=grid.Rows.Cast<DataGridViewRow>().FirstOrDefault(x=>((Item)x.Tag).Id==selectedId)??grid.Rows[0];grid.CurrentCell=row.Cells[1];}
+   }finally{grid.ResumeLayout();building=false;}
+   int available;categoryCounts.TryGetValue(categoryKey,out available);
+   countLabel.Text=visible.Count==available?"Всего "+available:visible.Count+" из "+available;
+   tips.SetToolTip(countLabel,categoryKey=="Все предметы"?"Всего в каталоге "+catalog.Count+" предметов. Квестовые и служебные можно включить слева.":"");
+   emptyCatalog.Text=!advanced.Checked&&available==0&&categoryKey!="★ Избранное"?"В этой категории нет обычных предметов.\nКвестовые и служебные можно включить слева.":categoryKey=="★ Избранное"&&available==0?"Избранное пока пусто.\nОтметь нужные предметы звёздочкой.":"Ничего не найдено.\nПопробуй другой запрос или очисти фильтр.";
+   emptyCatalog.Visible=visible.Count==0;if(emptyCatalog.Visible)emptyCatalog.BringToFront();
+   Details();
+  }
+  static Color RarityColor(string rarity){switch(rarity){case "Необычный":return MenuTheme.Positive;case "Редкий":return Color.FromArgb(157,198,240);case "Легендарный":return MenuTheme.Accent;default:return TextColor;}}
+  static string CompatibilityText(Item item){
+   if(item==null)return "";
+   if(item.CompatibleIds==null||item.CompatibleIds.Length==0)return item.Category=="Обвесы"||item.Category=="Патроны"?"Совместимость не указана в конфигурации игры.":"";
+   string title=item.Category=="Патроны"?"Калибр "+item.Caliber+"\r\nСовместимое оружие и гранатомёты\r\n\r\n":"Совместимое оружие\r\n\r\n";
+   var names=item.CompatibleIds.Select((id,n)=>{
+    string name=item.CompatibleNames!=null&&n<item.CompatibleNames.Length?item.CompatibleNames[n]:null;
+    return String.IsNullOrWhiteSpace(name)||name==id?id:name+" ["+id+"]";
+   });
+   string note=item.Category=="Обвесы"?"Для установки может требоваться крепление или улучшение у техника.":"Базовая конфигурация. После смены калибра у техника совместимость может измениться.";
+   note+=" Наличие отдельных моделей зависит от дополнительного контента.";
+   return title+String.Join("\r\n",names)+"\r\n\r\n"+note;
+  }
+  string WeaponCompatibilityText(Item weapon){
+   var compatible=catalog.Where(i=>!i.Restricted&&(i.CompatibleIds??new string[0]).Contains(weapon.Id)).ToList();
+   var sections=new List<string>();
+   foreach(var category in new[]{"Патроны","Обвесы"}){
+    var names=Domain.Sort(compatible.Where(i=>i.Category==category),"Название",false).Select(i=>Domain.ItemName(i)+" ["+i.Id+"]");
+    string list=String.Join("\r\n",names);sections.Add(category+"\r\n"+(list==""?"Нет подтверждённых позиций в каталоге.":list));
+   }
+   return String.Join("\r\n\r\n",sections)+"\r\n\r\nСовместимость относится к базовой модели. Дополнительный контент и переоборудование у техника могут влиять на доступность.";
+  }
   void Details() {
-   var i=Selected;nameLabel.Text=i==null?"Ничего не найдено":i.Name;
+   if(building)return;
+   var i=Selected;nameLabel.Text=i==null?"Ничего не найдено":Domain.ItemName(i);
    string nextId=i==null?"":i.Id;
    if(detailItemId!=nextId || detailTabs.TabPages.Count==0){
-    detailItemId=nextId;bool artifact=i!=null && i.Category=="Артефакты",fitting=i!=null && (i.Category=="Обвесы"||i.Category=="Патроны");
+    detailItemId=nextId;bool artifact=i!=null&&i.Category=="Артефакты",weapon=i!=null&&i.Category=="Оружие",fitting=i!=null&&(weapon||i.Category=="Обвесы"||i.Category=="Патроны");
     detailTabs.TabPages.Clear();artifactProperties.Visible=artifact;compatibility.Visible=fitting;
-    if(artifact || fitting){propertyTab.Text=artifact?"Свойства":"Совместимость";detailTabs.TabPages.Add(propertyTab);}
+    if(artifact || fitting){propertyTab.Text=artifact?"Свойства":weapon?"Снаряжение":"Совместимость";detailTabs.TabPages.Add(propertyTab);}
     detailTabs.TabPages.Add(descriptionTab);detailTabs.SelectedIndex=0;
-    fullDescription.Text=i==null?"Попробуй другое название или ID.":(i.Restricted?"Квестовый / служебный предмет.\n\n":"")+i.Description;
-    compatibility.Text=CompatibilityText(i);artifactProperties.Text=Domain.ArtifactText(i);
-    for(int n=0;n<artifactProperties.Lines.Length;n++){string line=artifactProperties.Lines[n];int start=artifactProperties.GetFirstCharIndexFromLine(n);if(start<0)continue;artifactProperties.Select(start,line.Length);artifactProperties.SelectionColor=line.StartsWith("+ ")?Color.FromArgb(144,207,133):line.StartsWith("− ")?Color.FromArgb(243,157,130):TextColor;}
+    itemId.Text=i==null?"":i.Id;
+    itemMeta.Text=i==null?"":i.Restricted?"Служебный предмет":i.Category;
+    itemMeta.ForeColor=i!=null&&i.Restricted?MenuTheme.Warning:MenuTheme.Muted;
+    itemTrait.Text=i==null?"":artifact?(i.Rarity??""):String.IsNullOrEmpty(i.Caliber)?"":"Калибр "+i.Caliber;
+    itemTrait.ForeColor=artifact?RarityColor(i.Rarity):TextColor;
+    itemWeight.Text=i!=null&&i.Weight.HasValue?i.Weight.Value.ToString("0.###",Russian)+" кг":"—";
+    itemPrice.Text=i!=null&&i.Cost.HasValue?i.Cost.Value.ToString("N0",Russian):"—";
+    tips.SetToolTip(nameLabel,i==null?"":Domain.ItemName(i));
+    fullDescription.Text=i==null?"Попробуй другое название или ID.":(i.Restricted?"Квестовый / служебный предмет.\n\n":"")+(String.IsNullOrWhiteSpace(i.Description)?"Описание отсутствует в локальном каталоге.":i.Description);
+    compatibility.Text=weapon?WeaponCompatibilityText(i):CompatibilityText(i);
+    artifactProperties.Text=Domain.ArtifactText(i).Replace("\n+ ","\n\n+ ").Replace("\n− ","\n\n− ").Replace("\n• ","\n\n• ");
+    int offset=0;
+    foreach(string rawLine in artifactProperties.Text.Split('\n')){
+     string line=rawLine.TrimEnd('\r');
+     if(line.Length>0){
+      artifactProperties.Select(offset,line.Length);
+      artifactProperties.SelectionColor=line.StartsWith("+ ")?MenuTheme.Positive:line.StartsWith("− ")?MenuTheme.Warning:TextColor;
+     }
+     offset+=rawLine.Length+1;
+    }
     artifactProperties.Select(0,0);artifactProperties.ScrollToCaret();
-    layout.RowStyles[5].Height=artifact?336:252;bottom.RowStyles[1].Height=artifact?24:38;bottom.RowStyles[2].Height=artifact?146:50;
    }
-   preview.Text=i==null?"":Domain.Command(i.Id,(int)quantity.Value);favorite.Enabled=i!=null;favorite.Text=i!=null&&favorites.Contains(i.Id)?"★ Убрать":"☆ В избранное";spawn.Enabled=i!=null&&ready&&pending==""&&!FeaturePending;
+   string command=i==null?"":Domain.Command(i.Id,(int)quantity.Value);if(preview.Text!=command)preview.Text=command;
+   bool selected=i!=null,starred=selected&&favorites.Contains(i.Id);
+   favorite.Enabled=copyCommand.Enabled=quantity.Enabled=selected;
+   foreach(var preset in quantityPresets){
+    bool current=selected&&(int)preset.Tag==(int)quantity.Value;preset.Enabled=selected;
+    preset.BackColor=current?MenuTheme.Selection:MenuTheme.Raised;preset.ForeColor=current?Accent:TextColor;
+    preset.FlatAppearance.BorderColor=current?Accent:MenuTheme.Border;
+   }
+   string favoriteAction=starred?"Убрать из избранного":"Добавить в избранное";
+   if(favorite.AccessibleName!=favoriteAction){favorite.AccessibleName=favoriteAction;tips.SetToolTip(favorite,favoriteAction);}
+   favorite.Text=starred?"★":"☆";favorite.ForeColor=starred?Accent:TextColor;UpdateSpawnAction();
   }
-  void ToggleFavorite() {var i=Selected;if(i==null)return;bool adding=!favorites.Contains(i.Id);if(adding)favorites.Add(i.Id);else favorites.Remove(i.Id);try{Domain.Atomic(Path.Combine(root,"favorites.txt"),String.Join("\n",favorites.OrderBy(x=>x))+"\n");Filter();}catch(IOException){if(adding)favorites.Remove(i.Id);else favorites.Add(i.Id);requestLabel.Text="Не удалось сохранить избранное. Проверь доступ к папке меню.";}catch(UnauthorizedAccessException){if(adding)favorites.Remove(i.Id);else favorites.Add(i.Id);requestLabel.Text="Нет доступа к файлу избранного.";}}
+  void UpdateSpawnAction(){spawn.Enabled=Selected!=null&&ready&&pending==""&&!FeaturePending;}
+  void ToggleFavorite() {var i=Selected;if(i==null)return;bool adding=!favorites.Contains(i.Id);if(adding)favorites.Add(i.Id);else favorites.Remove(i.Id);try{Domain.Atomic(Path.Combine(root,"favorites.txt"),String.Join("\n",favorites.OrderBy(x=>x))+"\n");RefreshCategoryCounts();Filter();}catch(IOException){if(adding)favorites.Remove(i.Id);else favorites.Add(i.Id);requestLabel.Text="Не удалось сохранить избранное. Проверь доступ к папке меню.";}catch(UnauthorizedAccessException){if(adding)favorites.Remove(i.Id);else favorites.Add(i.Id);requestLabel.Text="Нет доступа к файлу избранного.";}}
   void Pulse() {
    if((!Visible || WindowState==FormWindowState.Minimized) && pending=="" && !FeaturePending)return;
    Probe(false);
-   ready=false;string previousToken=token;
+   ready=false;bool fresh=false;string previousToken=token;
    try {var file=Path.Combine(bridge,"status.txt");if(File.Exists(file)) {var parts=File.ReadAllText(file).Trim().Split('\t');long stamp;
-    if(parts.Length>=3&&Regex.IsMatch(parts[0],@"\A[A-Za-z0-9_-]+\z")&&long.TryParse(parts[2],out stamp)&&Domain.Now()-stamp<=4&&stamp<=Domain.Now()+2){token=parts[0];ready=parts[1]=="ready";}
-   }}catch(IOException){}
-   status.Text=ready?"● Игра подключена\nПерсонаж готов к выдаче предметов":"○ Ожидание игры\nНужны UE4SS и загруженное сохранение";status.ForeColor=ready?Accent:Color.Silver;
-   if(previousToken!=token)InvalidateFeatureSession();
+    if(parts.Length>=3&&Regex.IsMatch(parts[0],@"\A[A-Za-z0-9_-]+\z")&&(parts[1]=="ready"||parts[1]=="waiting")&&long.TryParse(parts[2],out stamp)&&Domain.Now()-stamp<=4&&stamp<=Domain.Now()+2){token=parts[0];fresh=true;ready=parts[1]=="ready";}
+   }}catch(IOException){}catch(UnauthorizedAccessException){}
+   if(fresh){
+    if(previousToken!=token||lastKnownReady&&!ready)InvalidateFeatureSession();
+    lastKnownReady=ready;
+   }
    if(pending!="") {
     try {string ack=Path.Combine(bridge,"response.txt");if(File.Exists(ack)){var p=File.ReadAllText(ack).Trim().Split('\t');if(p.Length>=2&&p[0]==pending){requestLabel.Text=p[1]=="submitted"?"Команда выдана игре. Проверь предмет в инвентаре.":"Выдача отклонена: "+(p.Length>2?p[2]:p[1]);pending="";FeatureSpawnCompleted(p[1]=="submitted",requestLabel.Text);}}}catch(IOException){}
     if(pending!=""&&Domain.Now()-sentAt>15){requestLabel.Text="Нет ответа от игры. Запрос истёк; автоматического повтора нет.";pending="";FeatureSpawnCompleted(false,requestLabel.Text);}
    }
-   FeaturePulse();Details();
+   FeaturePulse();UpdateSpawnAction();UpdateConnectionStatus(fresh);
   }
   void SendRequest() {
    SendItem(Selected,(int)quantity.Value,false);
@@ -282,7 +336,8 @@ namespace ZoneSpawner {
    catch(IOException){requestLabel.Text="Не удалось проверить связь с игрой.";}
    catch(UnauthorizedAccessException){requestLabel.Text="Нет доступа к папке связи с игрой.";}
   }
-  void OpenMenu(){Show();WindowState=FormWindowState.Normal;Activate();FeatureSearch().Focus();Probe(true);Pulse();}
+  void FocusActiveSearch(){var input=FeatureSearch();if(input!=null&&input.Visible&&input.Focus())input.SelectAll();}
+  void OpenMenu(){Show();if(WindowState==FormWindowState.Minimized)WindowState=FormWindowState.Normal;Activate();FocusActiveSearch();Probe(true);Pulse();}
   public void BindGame(Process process){gameLifetime=new GameLifetime(process,GameExited);}
   void GameExited(){
    gameEnded=true;
@@ -317,7 +372,7 @@ namespace ZoneSpawner {
     form.categories.SelectedItem="Оружие";
     if(form.rarity.Enabled || form.grid.Columns[2].Visible || form.sorting.Items.Contains("Редкость") || form.sorting.SelectedItem as string!="Название" || form.descending || form.visible.Any(x=>x.Category!="Оружие") || form.visible.Count==0)throw new Exception("Weapon view inherits artifact filters");
     form.sorting.SelectedItem="Вес";form.categories.SelectedItem="Артефакты";
-    if(form.sorting.SelectedItem as string!="Редкость" || !form.descending)throw new Exception("Artifact sort restoration");
+    if(form.sorting.SelectedItem as string!="Редкость" || !form.descending || form.rarity.SelectedItem as string!="Легендарный" || form.visible.Any(i=>i.Rarity!="Легендарный"))throw new Exception("Artifact sort/filter restoration");
     form.categories.SelectedItem="Оружие";
     if(form.sorting.SelectedItem as string!="Вес" || form.descending)throw new Exception("Weapon sort restoration");
     if(!form.grid.Columns[7].Visible||form.grid.Columns[6].Visible||!form.sorting.Items.Contains("Калибр"))throw new Exception("Weapon caliber column scope");
@@ -335,14 +390,16 @@ namespace ZoneSpawner {
     form.search.Clear();form.categories.SelectedItem="Артефакты";form.rarity.SelectedItem="Любая редкость";form.search.Text="GArtifactCompass";form.Details();
     if(form.detailTabs.TabPages.Count!=2 || form.detailTabs.TabPages[0].Text!="Свойства" || !form.artifactProperties.Text.Contains("− Радиация: Максимально"))throw new Exception("Artifact property card");
     int radiation=form.artifactProperties.Text.IndexOf("− Радиация");form.artifactProperties.Select(radiation,1);
-    if(form.artifactProperties.SelectionColor!=Color.FromArgb(243,157,130))throw new Exception("Harmful artifact effect is not marked");
+    if(form.artifactProperties.SelectionColor!=MenuTheme.Warning)throw new Exception("Harmful artifact effect is not marked");
     form.detailTabs.SelectedTab=form.descriptionTab;form.pending="tab_retention_check";form.sentAt=Domain.Now();form.Pulse();form.pending="";
     if(form.detailTabs.SelectedTab!=form.descriptionTab || form.fullDescription.Text.Replace("\r\n","\n")!=form.Selected.Description.Replace("\r\n","\n"))throw new Exception("Full description or selected tab changes during status refresh");
     form.search.Text="AArtifactWeirdFlower";form.Details();if(!form.artifactProperties.Text.Contains("Фиксированные эффекты") || form.fullDescription.Text.Replace("\r\n","\n")!=form.Selected.Description.Replace("\r\n","\n"))throw new Exception("Special artifact missing data or full description");
     form.search.Clear();form.categories.SelectedItem="Обвесы";form.search.Text="RU_X4Scope_1";
     if(form.detailTabs.TabPages[0].Text!="Совместимость" || !form.compatibility.Text.Contains("GunAK74_ST"))throw new Exception("Attachment card lost compatibility");
-    form.search.Clear();form.categories.SelectedItem="Оружие";
-    if(form.detailTabs.TabPages.Count!=1 || form.detailTabs.TabPages[0].Text!="Описание" || form.artifactProperties.Text!="")throw new Exception("Artifact card leaked into non-artifact items");
+    form.search.Clear();form.categories.SelectedItem="Оружие";form.search.Text="Gun_RatKiller_SMG";
+    if(form.detailTabs.TabPages.Count!=2 || form.detailTabs.TabPages[0].Text!="Снаряжение" || form.artifactProperties.Text!=""||!form.compatibility.Text.Contains("A918D")||form.compatibility.Text.Contains("A919D"))throw new Exception("Weapon equipment card or artifact scope");
+    form.advanced.Checked=true;form.categories.SelectedItem="Квестовые и ключи";form.search.Text="QuestItemTemplate";
+    if(form.grid.Rows.Count!=1||String.IsNullOrWhiteSpace((string)form.grid.Rows[0].Cells[1].Value)||form.itemId.Text!="QuestItemTemplate")throw new Exception("Service item without localized name is unreadable");
     form.timer.Dispose();form.tray.Dispose();
    }
    Console.WriteLine("PASS: category placement, artifact-only controls, independent sorting, weapon calibers, ammunition compatibility, quantity and empty results in the WinForms view");

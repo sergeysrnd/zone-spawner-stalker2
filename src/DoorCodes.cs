@@ -49,28 +49,34 @@ namespace ZoneSpawner {
   }
  }
  public sealed partial class SpawnForm {
-  readonly TabPage doorCodesPage=new TabPage("Коды дверей");readonly DataGridView doorCodesGrid=new DataGridView();
+  readonly TabPage doorCodesPage=new TabPage("Коды дверей");readonly DataGridView doorCodesGrid=new BufferedGrid();
   readonly TextBox doorCodeSearch=new TextBox(),doorCodeValue=new TextBox(),doorCodeDetails=new TextBox();readonly ComboBox doorCodeRegion=new ComboBox(),doorCodeType=new ComboBox();
-  readonly CheckBox showDoorCodes=new CheckBox(),storyDoorCodes=new CheckBox();readonly Label doorCodeCount=new Label(),doorCodeStatus=new Label();readonly Button revealDoorCode=new Button(),copyDoorCode=new Button();
+  readonly CheckBox showDoorCodes=new CheckBox(),storyDoorCodes=new CheckBox();readonly Label doorCodeCount=new Label(),doorCodeStatus=new Label();readonly Button revealDoorCode=new MenuButton(),copyDoorCode=new MenuButton();
   List<DoorCodeEntry> doorCodes=new List<DoorCodeEntry>();bool filteringDoorCodes;string revealedDoorId="",selectedDoorId="";
   Action<string> doorCodeClipboard=text=>Clipboard.SetText(text);
   DoorCodeEntry DoorSelected{get{return doorCodesGrid.CurrentRow==null?null:doorCodesGrid.CurrentRow.Tag as DoorCodeEntry;}}
   bool DoorCodeVisible{get{var row=DoorSelected;return row!=null&&row.Code!=null&&(showDoorCodes.Checked||revealedDoorId==row.Id);}}
   void BuildDoorCodes(){
    string failure="";try{doorCodes=DoorCodeData.Load(root);}catch(Exception e){failure="Справочник недоступен: "+e.Message;}
-   var t=FeatureLayout(doorCodesPage,4);t.RowStyles.Add(new RowStyle(SizeType.Absolute,58));t.RowStyles.Add(new RowStyle(SizeType.Absolute,90));t.RowStyles.Add(new RowStyle(SizeType.Percent,100));t.RowStyles.Add(new RowStyle(SizeType.Absolute,190));
-   FeatureLabel(doorCodeStatus,"Коды дверей и сейфов. Выбери место и нажми «Показать код». Справочник работает без подключения к игре.");t.Controls.Add(doorCodeStatus,0,0);
+   var t=FeatureLayout(doorCodesPage,3,2);t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,69));t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,31));t.RowStyles.Add(new RowStyle(SizeType.Absolute,42));t.RowStyles.Add(new RowStyle(SizeType.Absolute,78));t.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+   FeatureLabel(doorCodeStatus,"Коды дверей и сейфов. Выбери место и нажми «Показать код». Справочник работает без подключения к игре.");t.Controls.Add(doorCodeStatus,0,0);t.SetColumnSpan(doorCodeStatus,2);
+   var filterRows=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=2,Margin=new Padding(0)};filterRows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));filterRows.RowStyles.Add(new RowStyle(SizeType.Absolute,38));filterRows.RowStyles.Add(new RowStyle(SizeType.Absolute,38));
    var filters=Flow();filters.Controls.Add(Caption("Поиск"));FeatureText(doorCodeSearch,"Поиск двери, сейфа или локации");filters.Controls.Add(doorCodeSearch);
-   foreach(var combo in new[]{doorCodeRegion,doorCodeType}){combo.DropDownStyle=ComboBoxStyle.DropDownList;combo.Width=190;combo.BackColor=PanelColor;combo.ForeColor=TextColor;}
+   foreach(var combo in new[]{doorCodeRegion,doorCodeType}){MenuTheme.StyleCombo(combo);combo.Width=190;}
    doorCodeRegion.AccessibleName="Регион кодового замка";doorCodeRegion.Items.Add("Все регионы");doorCodeRegion.Items.AddRange(doorCodes.Select(d=>d.Region).Distinct().OrderBy(x=>x).ToArray());doorCodeRegion.SelectedIndex=0;filters.Controls.Add(doorCodeRegion);
    doorCodeType.AccessibleName="Тип кодового замка";doorCodeType.Items.Add("Все замки");doorCodeType.Items.AddRange(doorCodes.Select(d=>d.Type).Distinct().OrderBy(x=>x).ToArray());doorCodeType.SelectedIndex=0;filters.Controls.Add(doorCodeType);
-   foreach(var box in new[]{storyDoorCodes,showDoorCodes}){box.AutoSize=true;box.Padding=new Padding(10,8,0,0);filters.Controls.Add(box);}storyDoorCodes.Text="Только сюжетные";showDoorCodes.Text="Показывать все коды";doorCodeCount.AutoSize=true;doorCodeCount.Padding=new Padding(10,8,0,0);filters.Controls.Add(doorCodeCount);t.Controls.Add(filters,0,1);
+   filterRows.Controls.Add(filters,0,0);var options=Flow();foreach(var box in new[]{storyDoorCodes,showDoorCodes}){box.AutoSize=true;box.Padding=new Padding(4,5,0,0);options.Controls.Add(box);}storyDoorCodes.Text="Только сюжетные";showDoorCodes.Text="Показывать все коды";doorCodeCount.AutoSize=true;doorCodeCount.Padding=new Padding(10,5,0,0);doorCodeCount.ForeColor=MenuTheme.Muted;options.Controls.Add(doorCodeCount);filterRows.Controls.Add(options,0,1);t.Controls.Add(filterRows,0,1);t.SetColumnSpan(filterRows,2);
    FeatureGrid(doorCodesGrid);doorCodesGrid.AccessibleName="Справочник кодов дверей и сейфов";doorCodesGrid.Columns.Add("Region","Регион");doorCodesGrid.Columns.Add("Location","Локация");doorCodesGrid.Columns.Add("Name","Дверь / сейф");doorCodesGrid.Columns.Add("Type","Тип");doorCodesGrid.Columns.Add("Context","Контекст");doorCodesGrid.Columns.Add("Code","Код");
-   var weights=new[]{80,125,150,60,60,75};for(int i=0;i<weights.Length;i++)doorCodesGrid.Columns[i].FillWeight=weights[i];t.Controls.Add(doorCodesGrid,0,2);
-   var card=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Padding=new Padding(0,10,0,0)};card.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,320));card.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-   var codePane=new FlowLayoutPanel{Dock=DockStyle.Fill,FlowDirection=FlowDirection.TopDown,WrapContents=false};doorCodeValue.ReadOnly=true;doorCodeValue.Width=295;doorCodeValue.Font=new Font("Segoe UI",23,FontStyle.Bold);doorCodeValue.BackColor=PanelColor;doorCodeValue.ForeColor=Accent;doorCodeValue.BorderStyle=BorderStyle.None;doorCodeValue.AccessibleName="Код выбранного замка";codePane.Controls.Add(doorCodeValue);
-   FeatureButton(revealDoorCode,"Показать код",295);FeatureButton(copyDoorCode,"Скопировать код",295);codePane.Controls.Add(revealDoorCode);codePane.Controls.Add(copyDoorCode);card.Controls.Add(codePane,0,0);
-   doorCodeDetails.Dock=DockStyle.Fill;doorCodeDetails.ReadOnly=true;doorCodeDetails.Multiline=true;doorCodeDetails.ScrollBars=ScrollBars.Vertical;doorCodeDetails.BackColor=PanelColor;doorCodeDetails.ForeColor=TextColor;doorCodeDetails.BorderStyle=BorderStyle.None;doorCodeDetails.AccessibleName="Где применить код и условия доступа";card.Controls.Add(doorCodeDetails,1,0);t.Controls.Add(card,0,3);
+   var weights=new[]{90,145,165,60,60,75};for(int i=0;i<weights.Length;i++)doorCodesGrid.Columns[i].FillWeight=weights[i];
+   foreach(var column in new[]{doorCodesGrid.Columns["Type"],doorCodesGrid.Columns["Context"],doorCodesGrid.Columns["Code"]}){column.AutoSizeMode=DataGridViewAutoSizeColumnMode.None;column.Width=88;}
+   t.Controls.Add(doorCodesGrid,0,2);
+   var card=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=5,BackColor=PanelColor,Padding=new Padding(12),Margin=new Padding(10,3,0,3)};
+   card.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+   card.RowStyles.Add(new RowStyle(SizeType.Absolute,27));card.RowStyles.Add(new RowStyle(SizeType.Absolute,52));card.RowStyles.Add(new RowStyle(SizeType.Absolute,41));card.RowStyles.Add(new RowStyle(SizeType.Absolute,40));card.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+   card.Controls.Add(MenuLabel("Код выбранного замка",MenuTheme.Muted,10,FontStyle.Bold),0,0);
+   doorCodeValue.ReadOnly=true;doorCodeValue.Dock=DockStyle.Fill;doorCodeValue.Font=MenuTheme.Heading(27);doorCodeValue.BackColor=PanelColor;doorCodeValue.ForeColor=Accent;doorCodeValue.BorderStyle=BorderStyle.None;doorCodeValue.AccessibleName="Код выбранного замка";card.Controls.Add(doorCodeValue,0,1);
+   FeatureButton(revealDoorCode,"Показать код",295,true);FeatureButton(copyDoorCode,"Скопировать код",295);revealDoorCode.Dock=copyDoorCode.Dock=DockStyle.Fill;card.Controls.Add(revealDoorCode,0,2);card.Controls.Add(copyDoorCode,0,3);
+   doorCodeDetails.Dock=DockStyle.Fill;doorCodeDetails.Margin=new Padding(0,10,0,0);doorCodeDetails.ReadOnly=true;doorCodeDetails.Multiline=true;doorCodeDetails.ScrollBars=ScrollBars.Vertical;doorCodeDetails.BackColor=PanelColor;doorCodeDetails.ForeColor=TextColor;doorCodeDetails.Font=new Font("Segoe UI",10.5f);doorCodeDetails.BorderStyle=BorderStyle.None;doorCodeDetails.AccessibleName="Где применить код и условия доступа";card.Controls.Add(doorCodeDetails,0,4);t.Controls.Add(card,1,2);
    doorCodeSearch.TextChanged+=(s,e)=>FilterDoorCodes();doorCodeRegion.SelectedIndexChanged+=(s,e)=>FilterDoorCodes();doorCodeType.SelectedIndexChanged+=(s,e)=>FilterDoorCodes();storyDoorCodes.CheckedChanged+=(s,e)=>FilterDoorCodes();showDoorCodes.CheckedChanged+=(s,e)=>{revealedDoorId="";FilterDoorCodes();};
    doorCodesGrid.CurrentCellChanged+=(s,e)=>{if(!filteringDoorCodes)RenderDoorCode();};revealDoorCode.Click+=(s,e)=>{var row=DoorSelected;if(row==null||row.Code==null)return;revealedDoorId=revealedDoorId==row.Id?"":row.Id;RenderDoorCode();};copyDoorCode.Click+=(s,e)=>CopyDoorCode();
    FilterDoorCodes();if(failure!="")doorCodeStatus.Text=failure;

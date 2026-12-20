@@ -11,7 +11,8 @@ info = json.loads((root/'catalog-info.json').read_text(encoding='utf-8-sig'))
 exe = args.game_root/'Stalker2/Binaries/Win64/Stalker2-Win64-Shipping.exe'
 with exe.open('rb') as file:
     digest = hashlib.file_digest(file, 'sha256').hexdigest()
-if digest.lower() != info['gameExeSHA256'].lower():
+known_hashes = [info['gameExeSHA256'], *info.get('previousGameBuilds', {}).values()]
+if digest.lower() not in {value.lower() for value in known_hashes}:
     raise SystemExit('Unsupported game build. Refresh and validate the catalog before importing.')
 pak = args.game_root/'Stalker2/Content/Paks/pakchunk0-Windows.pak'
 result = subprocess.run([str(args.repak.resolve()), 'get', str(pak),

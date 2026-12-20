@@ -3,13 +3,15 @@
 Добавляй предметы в рюкзак, пополняй патроны, сохраняй точки телепортации и находи коды дверей. Это отдельное окно Windows с интерфейсом на русском языке, которое запускается вместе с игрой.
 
 > [!IMPORTANT]
-> В релизе 0.4.3-preview файлы не подписаны. Защита Windows 11 (Smart App Control) может заблокировать `ZoneSpawnerLauncher.dll`. Тогда меню не запустится вместе с игрой. [Как распознать блокировку](docs/TROUBLESHOOTING.md#windows-blocks-launcher).
+> В релизах 0.4.3-preview и 0.4.4-preview файлы не подписаны. Защита Windows 11 (Smart App Control) может заблокировать `ZoneSpawnerLauncher.dll`. Тогда меню не запустится вместе с игрой. [Как распознать блокировку](docs/TROUBLESHOOTING.md#windows-blocks-launcher).
 
-**[Скачать Zone Spawner 0.4.3 для Windows — ZIP](https://github.com/sergeysrnd/zone-spawner-stalker2/releases/download/v0.4.3-preview/ZoneSpawner-v0.4.3-preview-win64.zip)** · [Страница релиза](https://github.com/sergeysrnd/zone-spawner-stalker2/releases/tag/v0.4.3-preview)
+**[Скачать Zone Spawner 0.4.4-preview для Windows (ZIP)](https://github.com/sergeysrnd/zone-spawner-stalker2/releases/download/v0.4.4-preview/ZoneSpawner-v0.4.4-preview-win64.zip)** · [Страница релиза](https://github.com/sergeysrnd/zone-spawner-stalker2/releases/tag/v0.4.4-preview)
 
 **В разработке:** внутриигровая версия на официальном Zone Kit без UE4SS, отдельного EXE и DLL. Первый этап — контейнер снабжения. [План разработки](zone-kit/ROADMAP.md) · [Исходники и статус](zone-kit/README.md)
 
-**Совместимость:** нужна Steam-версия игры для Windows x64. Установщик проверен для сборки Steam **25382007** (UE **5.5.4**) и проверяет твою игру автоматически. Другие обновления игры пока не подтверждены. Это предварительная версия мода.
+**Совместимость.** Нужна Steam-версия игры для Windows x64. Установщик 0.4.4-preview принимает сборки Steam **27328483** и **25382007** (UE **5.5.4**).
+
+**Статус 0.4.4-preview.** Конфиги предметов, эффектов, оружия, NPC и локаций сверены с установленной игрой. Проверены запуск меню вместе с игрой, горячая клавиша, чтение рюкзака и текущей позиции на промежуточной сборке 0.4.4. В игровом журнале также зафиксированы отправка команды выдачи и чтение меток КПК. Полная игровая проверка всех команд и повторный замер FPS с итоговым интерфейсом ещё предстоят. [Подробности проверки](docs/DEVELOPMENT.md).
 
 ## Первый запуск
 
@@ -51,10 +53,16 @@
 
 ## Как выглядит меню
 
+На снимках показан интерфейс 0.4.4. Поиск и список предметов находятся в центре, справа видны вес, цена, совместимость и выбранное количество. Команда раскрывается при включении ID.
+
 ![Поиск оружия, калибр и выбор количества](docs/screenshots/weapons.png)
 
 <details>
 <summary>Показать остальные скриншоты</summary>
+
+### Компактное окно
+
+![Каталог и карточка предмета в уменьшенном окне](docs/screenshots/compact.png)
 
 ### Установка
 
@@ -96,7 +104,7 @@
 - **Коды вводятся игроком.** Они не заменяют ключи и нужный этап задания. В справочнике 27 замков; каждый из них в текущем патче отдельно не проверен. [Подробнее о кодах](docs/DOOR_CODES.md).
 - **Созданные персонажи и мутанты нагружают игру.** В помещении они могут не появиться. Копия сюжетного персонажа не восстанавливает связанные с ним задания.
 
-Скрытое меню не запускает постоянный поиск игровых объектов. Рюкзак и метки заданий читаются по запросу; справочники предметов, локаций и кодов работают локально. В одном коротком замере чтение рюкзака не показало снижения среднего FPS; это не гарантия для всех сцен. [Условия замера](Производительность.txt).
+Скрытое меню не запускает постоянный поиск игровых объектов. Рюкзак и метки заданий читаются по запросу. Справочники предметов, локаций и кодов работают локально. В прежнем коротком игровом замере чтение рюкзака не показало снижения среднего FPS. Для 0.4.4 с итоговым интерфейсом повторный игровой замер ещё предстоит. [Условия замера](Производительность.txt).
 
 ## Помощь и подробности
 
@@ -108,4 +116,4 @@
 
 Для разработчиков: [сборка и устройство проекта](docs/DEVELOPMENT.md), [источники данных](THIRD_PARTY_NOTICES.md), [лицензия MIT](LICENSE). Zone Spawner — независимый проект, не официальный продукт GSC Game World.
 
-**English:** A Russian-language Windows menu for the supported Steam version of S.T.A.L.K.E.R. 2: item spawning, ammo compatibility, backpack, teleports, technicians and door codes. [Download 0.4.3](https://github.com/sergeysrnd/zone-spawner-stalker2/releases/tag/v0.4.3-preview). See the compatibility note above before installing.
+**English:** A Russian-language Windows menu for S.T.A.L.K.E.R. 2 Steam builds 27328483 and 25382007, featuring item spawning, ammo compatibility, backpack, teleports, technicians and door codes. [Download 0.4.4-preview](https://github.com/sergeysrnd/zone-spawner-stalker2/releases/tag/v0.4.4-preview). See the compatibility and signing notes above before installing.

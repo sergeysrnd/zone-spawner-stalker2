@@ -54,9 +54,17 @@ namespace ZoneSpawner {
   internal const string BaseUrl="https://github.com/UE4SS-RE/RE-UE4SS/releases/download/experimental/UE4SS_v3.0.1-1028-gd7e7826d.zip";
   internal const string NexusUrl="https://www.nexusmods.com/stalker2heartofchornobyl/mods/2341?tab=files";
   internal const string PinnedBase="342D893C3F64CB36B88AC4D58CEFC1DD8571B9E37B03F86B793F63955CCC2C0B",PinnedFix="DC46D795F1DD134FE3E760BAE196ECFEA495BBD7D53A657A2CA5BA0D5CBA405A";
-  internal string Package,GameHash,BaseHash=PinnedBase,FixHash=PinnedFix;
+  internal string Package,GameHash,GameBuild,BaseHash=PinnedBase,FixHash=PinnedFix;
+  internal readonly Dictionary<string,string> PreviousGameBuilds=new Dictionary<string,string>();
   internal Func<bool> GameRunning=()=>Process.GetProcessesByName("Stalker2-Win64-Shipping").Length!=0;
-  internal static SetupProfile Load(string root){var meta=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(File.ReadAllText(Path.Combine(root,"catalog-info.json")));return new SetupProfile{Package=Path.GetFullPath(root),GameHash=(string)meta["gameExeSHA256"]};}
+  internal static SetupProfile Load(string root){
+   var meta=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(File.ReadAllText(Path.Combine(root,"catalog-info.json")));
+   var profile=new SetupProfile{Package=Path.GetFullPath(root),GameHash=(string)meta["gameExeSHA256"],GameBuild=(string)meta["steamBuild"]};
+   object previous;if(meta.TryGetValue("previousGameBuilds",out previous)){
+    foreach(var build in (Dictionary<string,object>)previous)profile.PreviousGameBuilds.Add(build.Key,(string)build.Value);
+   }
+   return profile;
+  }
  }
  internal static class SetupCore {
   internal static readonly Dictionary<string,string> Settings=new Dictionary<string,string>{
@@ -71,11 +79,19 @@ namespace ZoneSpawner {
   internal static string Inside(string root,string relative){string full=Path.GetFullPath(Path.Combine(root,relative.Replace('/',Path.DirectorySeparatorChar)));string prefix=Path.GetFullPath(root).TrimEnd('\\','/')+Path.DirectorySeparatorChar;if(!full.StartsWith(prefix,StringComparison.OrdinalIgnoreCase)||relative.IndexOf(':')>=0)throw new IOException("Некорректный путь файла в пакете.");return full;}
   internal static string LuaString(string text){string equals="=";while(text.Contains("]"+equals+"]"))equals+="=";return "["+equals+"["+text.Replace('\\','/')+"]"+equals+"]";}
   internal static string Binary(string game){return Path.Combine(Path.GetFullPath(game),@"Stalker2\Binaries\Win64");}
-  internal static void VerifyGame(SetupProfile p,string game,bool requireClean){
+  internal static bool HasExistingLoader(string game){
+   string binary=Binary(game);return File.Exists(Path.Combine(binary,"dwmapi.dll"))||Directory.Exists(Path.Combine(binary,"ue4ss"));
+  }
+  internal static KeyValuePair<string,string> VerifyGame(SetupProfile p,string game,bool requireClean){
    if(p.GameRunning())throw new IOException("Закрой S.T.A.L.K.E.R. 2 перед установкой.");string binary=Binary(game),exe=Path.Combine(binary,"Stalker2-Win64-Shipping.exe");
    if(!File.Exists(exe))throw new IOException("В выбранной папке не найден исполняемый файл S.T.A.L.K.E.R. 2.");
-   if(!Matches(exe,p.GameHash))throw new IOException("Сборка игры отличается от проверенной Steam build 25382007. Нужна новая проверка совместимости.");
-   if(requireClean&&(File.Exists(Path.Combine(binary,"dwmapi.dll"))||Directory.Exists(Path.Combine(binary,"ue4ss"))))throw new IOException("UE4SS или другой загрузчик уже установлен. Удали прежний Zone Spawner его Uninstall.ps1; при других модах нужна ручная проверка.");
+   string hash=Hash(exe),build=p.GameBuild;
+   if(!String.Equals(hash,p.GameHash,StringComparison.OrdinalIgnoreCase)){
+    build=p.PreviousGameBuilds.FirstOrDefault(b=>String.Equals(b.Value,hash,StringComparison.OrdinalIgnoreCase)).Key;
+    if(String.IsNullOrEmpty(build))throw new IOException("Сборка игры пока не проверена. Перед установкой нужна новая проверка совместимости.");
+   }
+   if(requireClean&&HasExistingLoader(game))throw new IOException("UE4SS или другой загрузчик уже установлен. Для обновления меню смотри docs/INSTALL.md; при других модах нужна ручная проверка.");
+   return new KeyValuePair<string,string>(build,hash);
   }
   internal static string Cache{get{return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"ZoneSpawner","Downloads");}}
   internal static string FindArchive(string hash,IEnumerable<string> folders){
@@ -107,10 +123,10 @@ namespace ZoneSpawner {
     string mods=Inside(payload,"ue4ss/Mods"),scripts=Inside(mods,"ZoneSpawner/Scripts");CopyTree(Path.Combine(p.Package,"mod"),Inside(mods,"ZoneSpawner"));File.WriteAllText(Inside(mods,"ZoneSpawner/enabled.txt"),"");File.WriteAllText(Inside(mods,"mods.txt"),"ZoneSpawner : 1\n");File.WriteAllText(Inside(mods,"mods.json"),"[{\"mod_name\":\"ZoneSpawner\",\"mod_enabled\":true}]");
     Directory.CreateDirectory(Path.Combine(p.Package,"bridge"));string config="return {bridge_dir="+LuaString(Path.Combine(p.Package,"bridge"))+",catalog_path="+LuaString(Path.Combine(p.Package,"catalog-bridge.tsv"))+",launcher_path="+LuaString(Path.Combine(p.Package,"ZoneSpawnerLauncher.dll"))+",reader_path="+LuaString(Path.Combine(binary,@"ue4ss\Mods\ZoneSpawner\Scripts\inventory-reader.lua"))+",world_path="+LuaString(Path.Combine(binary,@"ue4ss\Mods\ZoneSpawner\Scripts\world.lua"))+",actors_path="+LuaString(Path.Combine(p.Package,"actors-bridge.tsv"))+"}";File.WriteAllText(Inside(scripts,"config.lua"),config,new UTF8Encoding(false));
     var records=Directory.GetFiles(payload,"*",SearchOption.AllDirectories).Select(f=>new Dictionary<string,string>{{"Path",f.Substring(payload.Length+1)},{"SHA256",Hash(f)}}).ToArray();
-    cancel.ThrowIfCancellationRequested();VerifyGame(p,game,true);report("Устанавливаю файлы и проверяю результат…");CopyTree(payload,deployment);cancel.ThrowIfCancellationRequested();VerifyGame(p,game,true);
+    cancel.ThrowIfCancellationRequested();VerifyGame(p,game,true);report("Устанавливаю файлы и проверяю результат…");CopyTree(payload,deployment);cancel.ThrowIfCancellationRequested();var verified=VerifyGame(p,game,true);
     Directory.Move(Inside(deployment,"ue4ss"),Inside(binary,"ue4ss"));loaderMoved=true;File.Move(Inside(deployment,"dwmapi.dll"),Inside(binary,"dwmapi.dll"));proxyMoved=true;
     foreach(var row in records)if(!Matches(Inside(binary,row["Path"]),row["SHA256"]))throw new IOException("Не совпали контрольные суммы после копирования.");
-    var manifest=new Dictionary<string,object>{{"GameRoot",Path.GetFullPath(game)},{"GameExeSHA256",p.GameHash},{"InstalledAt",DateTimeOffset.Now.ToString("o")},{"Files",records},{"BaseSHA256",p.BaseHash},{"FixSHA256",p.FixHash}};
+    var manifest=new Dictionary<string,object>{{"GameRoot",Path.GetFullPath(game)},{"GameExeSHA256",verified.Value},{"SteamBuild",verified.Key},{"InstalledAt",DateTimeOffset.Now.ToString("o")},{"Files",records},{"BaseSHA256",p.BaseHash},{"FixSHA256",p.FixHash}};
     Domain.Atomic(Path.Combine(p.Package,"installed-manifest.json"),new JavaScriptSerializer().Serialize(manifest));complete=true;report("Готово. Запусти игру через Steam, загрузи сохранение и нажми Ctrl + Alt + S.");
    }catch{if(proxyMoved&&File.Exists(Inside(binary,"dwmapi.dll")))File.Move(Inside(binary,"dwmapi.dll"),Inside(deployment,"dwmapi.dll"));if(loaderMoved&&Directory.Exists(Inside(binary,"ue4ss")))Directory.Move(Inside(binary,"ue4ss"),Inside(deployment,"ue4ss"));throw;}
    finally{string resolved=Path.GetFullPath(scratch),temp=Path.GetFullPath(Path.GetTempPath()).TrimEnd('\\','/')+Path.DirectorySeparatorChar;try{if(resolved.StartsWith(temp,StringComparison.OrdinalIgnoreCase)&&Path.GetFileName(resolved).StartsWith("ZoneSpawner-setup-",StringComparison.Ordinal)&&Directory.Exists(resolved))Directory.Delete(resolved,true);if(complete&&Directory.Exists(deployment))Directory.Delete(deployment,false);}catch(IOException){}catch(UnauthorizedAccessException){}}
